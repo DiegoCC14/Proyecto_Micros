@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mapa de Micros</title>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    /* El mapa ocupa toda la pantalla */
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Panel simple para interactuar */
+    #panel {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: white;
+      padding: 10px;
+      border-radius: 6px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.3);
+      z-index: 1000;
+      font-family: sans-serif;
+      font-size: 14px;
+    }
+
+    #panel select, #panel button {
+      margin-top: 5px;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- Panel para elegir línea -->
+<div id="panel">
+  <div><strong>Líneas:</strong></div>
+  <select id="selectLinea">
+    <option value="">-- Seleccionar línea --</option>
+  </select>
+  <button id="btnCentrar">Centrar en la línea</button>
+</div>
+
+<!-- Leaflet JS -->
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
+
+<script>
+  // ==========================
+  // 1. Inicializar el mapa
+  // ==========================
+  const map = L.map('map').setView([-32.8895, -68.8458], 13); // Mendoza centro aprox
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  // ==========================
+  // 2. Datos de ejemplo
+  // ==========================
+  // Podés traer esto de una API, JSON, BD, etc.
+  const lineas = [
+    {
+      id: 'L1',
+      nombre: 'Línea 1 - Centro - Barrio A',
+      color: 'red',
+      recorrido: [
+        [-32.8895, -68.8458],
+        [-32.8905, -68.8400],
+        [-32.8930, -68.8350],
+        [-32.8960, -68.8300]
+      ],
+      paradas: [
+        { id: 'L1-P1', nombre: 'Parada 1', coords: [-32.8895, -68.8458] },
+        { id: 'L1-P2', nombre: 'Parada 2', coords: [-32.8905, -68.8400] },
+        { id: 'L1-P3', nombre: 'Parada 3', coords: [-32.8930, -68.8350] }
+      ]
+    },
+    {
+      id: 'L2',
+      nombre: 'Línea 2 - Centro - Barrio B',
+      color: 'blue',
+      recorrido: [
+        [-32.8895, -68.8458],
+        [-32.8870, -68.8420],
+        [-32.8840, -68.8380],
+        [-32.8820, -68.8340]
+      ],
+      paradas: [
+        { id: 'L2-P1', nombre: 'Parada 1', coords: [-32.8895, -68.8458] },
+        { id: 'L2-P2', nombre: 'Parada 2', coords: [-32.8870, -68.8420] },
+        { id: 'L2-P3', nombre: 'Parada 3', coords: [-32.8840, -68.8380] }
+      ]
+    }
+  ];
+
+  // Para poder referenciar los objetos dibujados:
+  const capasRecorridos = {};
+  const capasParadas = {};
+
+  // ==========================
+  // 3. Dibujar las líneas y paradas
+  // ==========================
+  lineas.forEach(linea => {
+    // Polyline del recorrido
+    const poly = L.polyline(linea.recorrido, {
+      color: linea.color,
+      weight: 4
+    }).addTo(map);
+
+    poly.bindPopup(`<strong>${linea.nombre}</strong>`);
+
+    // Guardamos la capa por id
+    capasRecorridos[linea.id] = poly;
+
+    // Marcadores de paradas
+    capasParadas[linea.id] = [];
+
+    linea.paradas.forEach(parada => {
+      const marker = L.marker(parada.coords).addTo(map);
+
+      marker.bindPopup(`
+        <strong>${parada.nombre}</strong><br/>
+        Línea: ${linea.nombre}<br/>
+        ID Parada: ${parada.id}
+      `);
+
+      // Evento JS: cuando se hace click en la parada
+      marker.on('click', () => {
+        console.log('Click en parada:', parada);
+        // Acá podés disparar cualquier lógica JS que quieras
+        // Ej: actualizar un panel lateral, pedir info al backend, etc.
+      });
+
+      capasParadas[linea.id].push(marker);
+    });
+  });
+
+  // ==========================
+  // 4. Interacción con el <select> desde JS
+  // ==========================
+  const selectLinea = document.getElementById('selectLinea');
+  const btnCentrar = document.getElementById('btnCentrar');
+
+  // Llenar el select con las líneas
+  lineas.forEach(linea => {
+    const opt = document.createElement('option');
+    opt.value = linea.id;
+    opt.textContent = linea.nombre;
+    selectLinea.appendChild(opt);
+  });
+
+  // Cambiar estilo de la línea seleccionada
+  selectLinea.addEventListener('change', () => {
+    const idSeleccionado = selectLinea.value;
+
+    // Reseteamos estilos
+    lineas.forEach(l => {
+      capasRecorridos[l.id].setStyle({ weight: 4, opacity: 0.7 });
+    });
+
+    if (idSeleccionado) {
+      const capa = capasRecorridos[idSeleccionado];
+      // resaltar la línea
+      capa.setStyle({ weight: 7, opacity: 1 });
+
+      // Opcional: abrir popup
+      capa.openPopup();
+    }
+  });
+
+  // Botón para centrar el mapa en la línea
+  btnCentrar.addEventListener('click', () => {
+    const idSeleccionado = selectLinea.value;
+    if (!idSeleccionado) return;
+
+    const capa = capasRecorridos[idSeleccionado];
+    const bounds = capa.getBounds();
+    map.fitBounds(bounds.pad(0.3)); // zoom para que se vea un poco alrededor
+  });
+
+  // ==========================
+  // 5. Ejemplo de función JS para agregar una parada "en vivo"
+  // ==========================
+  function agregarParadaALinea(idLinea, parada) {
+    const linea = lineas.find(l => l.id === idLinea);
+    if (!linea) return;
+
+    linea.paradas.push(parada);
+
+    const marker = L.marker(parada.coords).addTo(map);
+    marker.bindPopup(`
+      <strong>${parada.nombre}</strong><br/>
+      Línea: ${linea.nombre}<br/>
+      ID Parada: ${parada.id}
+    `);
+
+    marker.on('click', () => {
+      console.log('Click en NUEVA parada:', parada);
+    });
+
+    capasParadas[idLinea].push(marker);
+  }
+
+  // Ejemplo de uso (podés abrir la consola del navegador y ver el resultado):
+  // agregarParadaALinea('L1', {
+  //   id: 'L1-P4',
+  //   nombre: 'Parada nueva',
+  //   coords: [-32.8950, -68.8280]
+  // });
+
+</script>
+</body>
+</html>
